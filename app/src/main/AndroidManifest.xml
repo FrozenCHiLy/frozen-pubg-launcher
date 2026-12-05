@@ -1,17 +1,15 @@
 
-
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <queries>
         <package android:name="com.tencent.ig" />
-        <package android:name="com.vng.pubgmobile" />
-        <package android:name="com.rekoo.pubgm" />
-        <package android:name="com.pubg.krmobile" />
     </queries>
 
     <application
         android:allowBackup="true"
         android:label="FROZEN PUBG"
+        android:icon="@drawable/frozen_icon"
+        android:roundIcon="@drawable/frozen_icon"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
 
