@@ -1,3 +1,4 @@
+```yaml
 name: Build FROZEN PUBG APK
 
 on:
@@ -20,8 +21,8 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Build APK
-        run: gradle assembleDebug
+      - name: Build APK with detailed errors
+        run: gradle assembleDebug --stacktrace --info
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
