@@ -8,8 +8,8 @@
     <application
         android:allowBackup="true"
         android:label="FROZEN PUBG"
-        android:icon="@drawable/frozen_icon"
-        android:roundIcon="@drawable/frozen_icon"
+        android:icon="@drawable/file_00000000986c8210865144ff634a9769"
+        android:roundIcon="@drawable/file_00000000986c8210865144ff634a9769"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
 
