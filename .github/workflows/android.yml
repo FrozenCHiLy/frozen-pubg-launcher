@@ -10,6 +10,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Get source code
         uses: actions/checkout@v4
@@ -20,11 +21,26 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Build APK with detailed errors
-        run: gradle assembleDebug --stacktrace --info
+      - name: Decode signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/frozen-upload.jks"
+
+      - name: Build signed APK
+        env:
+          STORE_PASSWORD: ${{ secrets.Frozen_Password }}
+          KEY_PASSWORD: ${{ secrets.Frozen_Password }}
+        run: |
+          gradle assembleDebug \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/frozen-upload.jks" \
+            -Pandroid.injected.signing.store.password="$STORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias=frozen \
+            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: FROZEN-PUBG-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+          
