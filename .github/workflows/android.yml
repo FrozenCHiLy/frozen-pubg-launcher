@@ -29,8 +29,8 @@ jobs:
 
       - name: Build signed APK
         env:
-          STORE_PASSWORD: ${{ secrets.Frozen_Password }}
-          KEY_PASSWORD: ${{ secrets.Frozen_Password }}
+          STORE_PASSWORD: ${{ secrets.Frozen_Secret }}
+          KEY_PASSWORD: ${{ secrets.Frozen_Secret }}
         run: |
           gradle assembleDebug \
             -Pandroid.injected.signing.store.file="$RUNNER_TEMP/frozen-upload.jks" \
