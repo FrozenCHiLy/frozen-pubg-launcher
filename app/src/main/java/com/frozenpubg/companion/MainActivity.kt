@@ -1,9 +1,12 @@
 
 package com.frozenpubg.companion
 
+import android.content.ComponentName
 import android.content.Context
+import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.IBinder
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -78,10 +81,99 @@ private fun FrozenApp() {
         mutableStateOf("Разрешение ещё не изменено")
     }
 
+    var shizukuStatus by remember {
+        mutableStateOf("Shizuku ещё не проверен")
+    }
+
     var busy by remember { mutableStateOf(false) }
+    var binding by remember { mutableStateOf(false) }
+
+    val serviceState = remember {
+        mutableStateOf<IFrozenService?>(null)
+    }
 
     val refreshRates = remember {
         getRefreshRates(context)
+    }
+
+    val serviceArgs = remember(context) {
+        Shizuku.UserServiceArgs(
+            ComponentName(context, FrozenUserService::class.java)
+        )
+            .daemon(false)
+            .tag("frozen_user_service")
+            .version(1)
+    }
+
+    val serviceConnection = remember {
+        object : ServiceConnection {
+            override fun onServiceConnected(
+                name: ComponentName?,
+                binder: IBinder?
+            ) {
+                serviceState.value =
+                    IFrozenService.Stub.asInterface(binder)
+
+                binding = false
+
+                shizukuStatus = if (serviceState.value != null) {
+                    "✓ Shizuku и UserService подключены"
+                } else {
+                    "Ошибка подключения службы"
+                }
+            }
+
+            override fun onServiceDisconnected(name: ComponentName?) {
+                serviceState.value = null
+                binding = false
+                shizukuStatus = "Соединение с UserService потеряно"
+            }
+        }
+    }
+
+    fun connectUserService() {
+        if (serviceState.value != null || binding) return
+
+        try {
+            if (!Shizuku.pingBinder()) {
+                shizukuStatus = "Shizuku не запущен"
+                return
+            }
+
+            if (
+                Shizuku.checkSelfPermission() !=
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                shizukuStatus = "Сначала разреши доступ Shizuku"
+                return
+            }
+
+            binding = true
+            shizukuStatus = "Подключаем UserService..."
+
+            Shizuku.bindUserService(
+                serviceArgs,
+                serviceConnection
+            )
+        } catch (e: Exception) {
+            binding = false
+            shizukuStatus = "Ошибка: ${e.message}"
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            try {
+                if (binding || serviceState.value != null) {
+                    Shizuku.unbindUserService(
+                        serviceArgs,
+                        serviceConnection,
+                        true
+                    )
+                }
+            } catch (_: Exception) {
+            }
+        }
     }
 
     LaunchedEffect(counting) {
@@ -165,16 +257,54 @@ private fun FrozenApp() {
                 )
             }
 
-            Text(
-                status,
-                color = Muted,
-                fontSize = 12.sp
-            )
+            Text(status, color = Muted, fontSize = 12.sp)
         }
 
         Spacer(Modifier.height(14.dp))
 
-        ShizukuConnectionCard()
+        SettingsCard(title = "SHIZUKU") {
+            Text(shizukuStatus, color = Muted, fontSize = 13.sp)
+
+            Spacer(Modifier.height(12.dp))
+
+            Button(
+                onClick = {
+                    try {
+                        if (!Shizuku.pingBinder()) {
+                            shizukuStatus = "Shizuku не запущен"
+                        } else if (
+                            Shizuku.checkSelfPermission() ==
+                            PackageManager.PERMISSION_GRANTED
+                        ) {
+                            connectUserService()
+                        } else {
+                            shizukuStatus = "Ожидаем разрешение..."
+                            Shizuku.requestPermission(SHIZUKU_REQUEST)
+                        }
+                    } catch (e: Exception) {
+                        shizukuStatus = "Ошибка: ${e.message}"
+                    }
+                },
+                enabled = !binding,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Ice,
+                    contentColor = Night
+                )
+            ) {
+                Text(
+                    if (binding) "ПОДКЛЮЧЕНИЕ..."
+                    else "ПОДКЛЮЧИТЬ SHIZUKU",
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Text(
+                "После выдачи разрешения нажми кнопку подключения ещё раз, если служба не подключилась автоматически.",
+                color = Muted,
+                fontSize = 11.sp
+            )
+        }
 
         Spacer(Modifier.height(14.dp))
 
@@ -266,11 +396,7 @@ private fun FrozenApp() {
                 }
             }
 
-            Text(
-                displayStatus,
-                color = Muted,
-                fontSize = 12.sp
-            )
+            Text(displayStatus, color = Muted, fontSize = 12.sp)
 
             Spacer(Modifier.height(10.dp))
 
@@ -278,17 +404,17 @@ private fun FrozenApp() {
                 onClick = {
                     if (!busy) {
                         busy = true
-
                         scope.launch {
                             displayStatus = applySystemStretch(
                                 context,
+                                serviceState.value,
                                 stretch
                             )
                             busy = false
                         }
                     }
                 },
-                enabled = !busy,
+                enabled = !busy && serviceState.value != null,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Ice,
@@ -305,21 +431,23 @@ private fun FrozenApp() {
                 onClick = {
                     if (!busy) {
                         busy = true
-
                         scope.launch {
-                            displayStatus = restoreSystemResolution(context)
+                            displayStatus = restoreSystemResolution(
+                                context,
+                                serviceState.value
+                            )
                             busy = false
                         }
                     }
                 },
-                enabled = !busy,
+                enabled = !busy && serviceState.value != null,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("↩ ВОССТАНОВИТЬ ИСХОДНОЕ")
             }
 
             Text(
-                "Внимание: меняется системное разрешение всего телефона. Игра может самостоятельно восстановить свои пропорции. Перед применением сохрани важные данные.",
+                "Меняется разрешение всего телефона, а не только PUBG. Игра может самостоятельно восстановить свои пропорции.",
                 color = Muted,
                 fontSize = 11.sp
             )
@@ -352,45 +480,15 @@ private fun getRefreshRates(context: Context): List<Int> {
     }
 }
 
-private suspend fun runShizukuCommand(
-    command: String
-): String = withContext(Dispatchers.IO) {
-    if (!Shizuku.pingBinder()) {
-        throw Exception("Shizuku не запущен")
-    }
-
-    if (
-        Shizuku.checkSelfPermission() !=
-        PackageManager.PERMISSION_GRANTED
-    ) {
-        throw Exception("Нет разрешения Shizuku")
-    }
-
-    val process = Shizuku.newProcess(
-        arrayOf("sh", "-c", "$command 2>&1"),
-        null,
-        null
-    )
-
-    val output = process.inputStream.bufferedReader().use {
-        it.readText()
-    }
-
-    val exitCode = process.waitFor()
-
-    if (exitCode != 0) {
-        throw Exception(output.ifBlank { "Команда завершилась с ошибкой" })
-    }
-
-    output
-}
-
 private suspend fun applySystemStretch(
     context: Context,
+    service: IFrozenService?,
     scale: Float
-): String {
-    return try {
-        val output = runShizukuCommand("wm size")
+): String = withContext(Dispatchers.IO) {
+    try {
+        val remote = service ?: throw Exception("Сначала подключи Shizuku")
+
+        val output = remote.getDisplaySize()
 
         val physical = Regex(
             "Physical size:\\s*(\\d+)x(\\d+)"
@@ -420,9 +518,7 @@ private suspend fun applySystemStretch(
             .toInt()
             .coerceAtLeast(320)
 
-        val command = "wm size ${newWidth}x${physicalHeight}"
-
-        runShizukuCommand(command)
+        remote.setDisplaySize(newWidth, physicalHeight)
 
         "✓ Применено: ${newWidth}x${physicalHeight}"
     } catch (e: Exception) {
@@ -431,17 +527,20 @@ private suspend fun applySystemStretch(
 }
 
 private suspend fun restoreSystemResolution(
-    context: Context
-): String {
-    return try {
+    context: Context,
+    service: IFrozenService?
+): String = withContext(Dispatchers.IO) {
+    try {
+        val remote = service ?: throw Exception("Сначала подключи Shizuku")
+
         val preferences = context.getSharedPreferences(
             "frozen_display",
             Context.MODE_PRIVATE
         )
 
         if (!preferences.getBoolean("backup_saved", false)) {
-            runShizukuCommand("wm size reset")
-            return "✓ Восстановлено заводское разрешение"
+            remote.resetDisplaySize()
+            return@withContext "✓ Восстановлено заводское разрешение"
         }
 
         val original = preferences.getString(
@@ -450,13 +549,15 @@ private suspend fun restoreSystemResolution(
         ).orEmpty()
 
         if (original.isBlank()) {
-            runShizukuCommand("wm size reset")
+            remote.resetDisplaySize()
         } else {
-            if (!Regex("\\d+x\\d+").matches(original)) {
-                throw Exception("Некорректная резервная копия")
-            }
+            val match = Regex("(\\d+)x(\\d+)").matchEntire(original)
+                ?: throw Exception("Некорректная резервная копия")
 
-            runShizukuCommand("wm size $original")
+            remote.setDisplaySize(
+                match.groupValues[1].toInt(),
+                match.groupValues[2].toInt()
+            )
         }
 
         preferences.edit()
@@ -467,73 +568,6 @@ private suspend fun restoreSystemResolution(
         "✓ Исходное разрешение восстановлено"
     } catch (e: Exception) {
         "Ошибка восстановления: ${e.message}"
-    }
-}
-
-@Composable
-private fun ShizukuConnectionCard() {
-    var status by remember {
-        mutableStateOf("Shizuku ещё не проверен")
-    }
-
-    val listener = remember {
-        Shizuku.OnRequestPermissionResultListener {
-                requestCode, grantResult ->
-
-            if (requestCode == SHIZUKU_REQUEST) {
-                status = if (
-                    grantResult == PackageManager.PERMISSION_GRANTED
-                ) {
-                    "✓ Разрешение Shizuku получено"
-                } else {
-                    "Разрешение не получено"
-                }
-            }
-        }
-    }
-
-    DisposableEffect(Unit) {
-        Shizuku.addRequestPermissionResultListener(listener)
-
-        onDispose {
-            Shizuku.removeRequestPermissionResultListener(listener)
-        }
-    }
-
-    SettingsCard(title = "SHIZUKU") {
-        Text(status, color = Muted, fontSize = 13.sp)
-
-        Spacer(Modifier.height(12.dp))
-
-        Button(
-            onClick = {
-                try {
-                    if (!Shizuku.pingBinder()) {
-                        status = "Shizuku не запущен"
-                    } else if (
-                        Shizuku.checkSelfPermission() ==
-                        PackageManager.PERMISSION_GRANTED
-                    ) {
-                        status = "✓ Shizuku подключён и разрешён"
-                    } else {
-                        status = "Ожидаем разрешение..."
-                        Shizuku.requestPermission(SHIZUKU_REQUEST)
-                    }
-                } catch (e: Exception) {
-                    status = "Ошибка: ${e.message}"
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Ice,
-                contentColor = Night
-            )
-        ) {
-            Text(
-                "ПОДКЛЮЧИТЬ SHIZUKU",
-                fontWeight = FontWeight.Bold
-            )
-        }
     }
 }
 
