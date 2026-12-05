@@ -1,4 +1,4 @@
-```yaml
+
 name: Build FROZEN PUBG APK
 
 on:
@@ -10,7 +10,6 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Get source code
         uses: actions/checkout@v4
@@ -19,7 +18,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: '17'
 
       - name: Build APK with detailed errors
         run: gradle assembleDebug --stacktrace --info
