@@ -1,76 +1,40 @@
-
 package com.frozenpubg.companion
 
-import android.os.Bundle
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
+import android.os.Bundle import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent import
+androidx.compose.foundation.background import
+androidx.compose.foundation.layout. import
+androidx.compose.foundation.rememberScrollState import
+androidx.compose.foundation.shape.RoundedCornerShape import
+androidx.compose.foundation.verticalScroll import
+androidx.compose.material3. import androidx.compose.runtime.* import
+androidx.compose.ui.Alignment import androidx.compose.ui.Modifier import
+androidx.compose.ui.graphics.Color import
+androidx.compose.ui.platform.LocalContext import
+androidx.compose.ui.text.font.FontWeight import
+androidx.compose.ui.unit.dp import androidx.compose.ui.unit.sp import
+kotlinx.coroutines.delay
 
-private val Night = Color(0xFF080D16)
-private val Panel = Color(0xFF121D2B)
-private val Ice = Color(0xFF69D8FF)
-private val Muted = Color(0xFF9FB2C5)
+private val Night = Color(0xFF080D16) private val Panel =
+Color(0xFF121D2B) private val Ice = Color(0xFF69D8FF) private val Muted
+= Color(0xFF9FB2C5)
 
-private data class GameRegion(
-    val title: String,
-    val short: String,
-    val packageName: String
-)
+class MainActivity : ComponentActivity() { override fun
+onCreate(savedInstanceState: Bundle?) {
+super.onCreate(savedInstanceState) setContent { MaterialTheme(
+colorScheme = darkColorScheme( background = Night, surface = Panel,
+primary = Ice, onPrimary = Night, onBackground = Color.White, onSurface
+= Color.White ) ) { FrozenApp() } } } }
 
-private val regions = listOf(
-    GameRegion("GLOBAL", "GL", "com.tencent.ig"),
-    GameRegion("VIETNAM", "VN", "com.vng.pubgmobile"),
-    GameRegion("TAIWAN", "TW", "com.rekoo.pubgm"),
-    GameRegion("KOREA", "KR", "com.pubg.krmobile")
-)
+@Composable private fun FrozenApp() { val context = LocalContext.current
 
-class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContent { FrozenApp() }
-    }
-}
-
-@Composable
-fun FrozenApp() {
-    val context = LocalContext.current
-
-    var selectedRegion by remember {
-        mutableStateOf("GLOBAL")
-    }
-    var counting by remember {
-        mutableStateOf(false)
-    }
-    var countdown by remember {
-        mutableIntStateOf(5)
-    }
+    var graphics by remember { mutableStateOf("Smooth") }
+    var fps by remember { mutableStateOf("60 FPS") }
+    var stretch by remember { mutableFloatStateOf(0.90f) }
+    var counting by remember { mutableStateOf(false) }
+    var countdown by remember { mutableIntStateOf(5) }
     var status by remember {
-        mutableStateOf("Выбери регион и нажми ИГРАТЬ")
-    }
-
-    val game = regions.first {
-        it.title == selectedRegion
+        mutableStateOf("Готов к запуску PUBG MOBILE GLOBAL")
     }
 
     LaunchedEffect(counting) {
@@ -80,222 +44,203 @@ fun FrozenApp() {
                 delay(1000)
             }
 
-            counting = false
+            val launchIntent =
+                context.packageManager.getLaunchIntentForPackage("com.tencent.ig")
 
-            val intent = context.packageManager
-                .getLaunchIntentForPackage(game.packageName)
-
-            if (intent != null) {
-                status = "Запускаем PUBG MOBILE ${game.short}"
-                context.startActivity(intent)
+            if (launchIntent != null) {
+                status = "Запускаем PUBG MOBILE GLOBAL..."
+                context.startActivity(launchIntent)
             } else {
-                status = "Версия ${game.short} не установлена"
+                status = "PUBG MOBILE GLOBAL не найдена. Установи официальную Global-версию."
             }
+
+            counting = false
         }
     }
 
-    MaterialTheme(
-        colorScheme = darkColorScheme(primary = Ice)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Night)
+            .verticalScroll(rememberScrollState())
+            .padding(18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Night)
-                .verticalScroll(rememberScrollState())
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+        Spacer(Modifier.height(18.dp))
+
+        Text(
+            text = "❄ FROZEN PUBG",
+            color = Ice,
+            fontSize = 30.sp,
+            fontWeight = FontWeight.Black
+        )
+        Text(
+            text = "GLOBAL COMPANION",
+            color = Muted,
+            fontSize = 12.sp,
+            letterSpacing = 3.sp
+        )
+
+        Spacer(Modifier.height(24.dp))
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Text(
-                "FROZEN PUBG",
-                color = Ice,
-                fontSize = 29.sp,
-                fontWeight = FontWeight.Black
+            Column(Modifier.padding(18.dp)) {
+                Text("РЕГИОН", color = Ice, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Text("🌍  GLOBAL", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "Поддерживается только PUBG MOBILE Global",
+                    color = Muted,
+                    fontSize = 12.sp
+                )
+
+                Spacer(Modifier.height(18.dp))
+
+                Button(
+                    onClick = {
+                        if (!counting) {
+                            countdown = 5
+                            counting = true
+                            status = "Подготовка к запуску..."
+                        }
+                    },
+                    enabled = !counting,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Ice,
+                        contentColor = Night
+                    )
+                ) {
+                    Text(
+                        if (counting) "ЗАПУСК ЧЕРЕЗ $countdown"
+                        else "▶  PLAY",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Black
+                    )
+                }
+
+                Text(
+                    text = status,
+                    color = Muted,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 10.dp)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(18.dp))
+
+        SettingsCard(title = "ГРАФИКА") {
+            Text("Выбери желаемый профиль:", color = Muted, fontSize = 13.sp)
+            Spacer(Modifier.height(10.dp))
+            ChoiceRow(
+                options = listOf("Smooth", "Balanced", "HD", "Ultra"),
+                selected = graphics,
+                onSelect = { graphics = it }
             )
-
             Text(
-                "MOBILE GAME LAUNCHER",
+                "Это подсказка для выбора настроек внутри игры. Приложение не меняет графику PUBG автоматически.",
                 color = Muted,
-                fontSize = 12.sp
-            )
-
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = Panel
-                ),
-                shape = RoundedCornerShape(20.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        "GAME CENTER",
-                        color = Ice,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Text(
-                        "Выбери регион PUBG MOBILE",
-                        color = Color.White
-                    )
-
-                    regions.chunked(2).forEach { rowRegions ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement =
-                                Arrangement.spacedBy(10.dp)
-                        ) {
-                            rowRegions.forEach { region ->
-                                FilterChip(
-                                    selected =
-                                        selectedRegion == region.title,
-                                    onClick = {
-                                        if (!counting) {
-                                            selectedRegion = region.title
-                                            status =
-                                                "Выбран регион ${region.title}"
-                                        }
-                                    },
-                                    enabled = !counting,
-                                    label = {
-                                        Text(
-                                            region.title,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-                    }
-
-                    Text(
-                        "ВЫБРАНО: ${game.title}",
-                        color = Ice,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = Panel
-                ),
-                shape = RoundedCornerShape(20.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        "LAUNCH SEQUENCE",
-                        color = Muted,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    if (counting) {
-                        AnimatedContent(
-                            targetState = countdown,
-                            transitionSpec = {
-                                (
-                                    fadeIn(tween(250)) +
-                                    scaleIn(
-                                        initialScale = 0.65f,
-                                        animationSpec = tween(250)
-                                    )
-                                ).togetherWith(
-                                    fadeOut(tween(200)) +
-                                    scaleOut(
-                                        targetScale = 1.3f,
-                                        animationSpec = tween(200)
-                                    )
-                                )
-                            },
-                            label = "countdown"
-                        ) { number ->
-                            Text(
-                                number.toString(),
-                                color = Ice,
-                                fontSize = 76.sp,
-                                fontWeight = FontWeight.Black
-                            )
-                        }
-
-                        Text(
-                            "ПОДГОТОВКА К ЗАПУСКУ",
-                            color = Color.White
-                        )
-
-                        OutlinedButton(
-                            onClick = {
-                                counting = false
-                                countdown = 5
-                                status = "Запуск отменён"
-                            }
-                        ) {
-                            Text("ОТМЕНИТЬ")
-                        }
-                    } else {
-                        Text(
-                            "READY",
-                            color = Ice,
-                            fontSize = 34.sp,
-                            fontWeight = FontWeight.Black
-                        )
-
-                        Button(
-                            onClick = {
-                                countdown = 5
-                                status = "Подготовка к запуску..."
-                                counting = true
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Text(
-                                "▶  ИГРАТЬ",
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(8.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = Panel
-                ),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    Text(
-                        "SYSTEM STATUS",
-                        color = Ice,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Text(
-                        status,
-                        color = Color.White,
-                        fontSize = 14.sp
-                    )
-                }
-            }
-
-            Text(
-                "FROZEN PUBG • VERSION 1.0",
-                color = Muted,
-                fontSize = 11.sp,
-                modifier = Modifier.align(Alignment.CenterHorizontally)
+                fontSize = 11.sp
             )
         }
+
+        Spacer(Modifier.height(14.dp))
+
+        SettingsCard(title = "ЧАСТОТА КАДРОВ") {
+            Text("Профиль-подсказка", color = Muted, fontSize = 13.sp)
+            Spacer(Modifier.height(10.dp))
+            ChoiceRow(
+                options = listOf("60 FPS", "90 FPS", "120 FPS"),
+                selected = fps,
+                onSelect = { fps = it }
+            )
+            Text(
+                "Выбор здесь не разблокирует FPS. Реальная частота зависит от поддержки игры, модели телефона, температуры и доступных настроек PUBG.",
+                color = Muted,
+                fontSize = 11.sp
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        SettingsCard(title = "ПРОПОРЦИИ ЭКРАНА") {
+            Text(
+                "Предпросмотр формы экрана: ${(stretch * 100).toInt()}%",
+                color = Muted,
+                fontSize = 13.sp
+            )
+            Slider(
+                value = stretch,
+                onValueChange = { stretch = it },
+                valueRange = 0.75f..1.0f,
+                colors = SliderDefaults.colors(
+                    thumbColor = Ice,
+                    activeTrackColor = Ice
+                )
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(150.dp)
+                        .aspectRatio(stretch)
+                        .background(Color(0xFF20384D), RoundedCornerShape(18.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "FROZEN\nPREVIEW",
+                        color = Ice,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
+            }
+            Text(
+                "Это только визуальный предпросмотр. Ползунок не меняет масштаб PUBG. Если телефон поддерживает полноэкранный режим для отдельных приложений, проверь его в системных настройках.",
+                color = Muted,
+                fontSize = 11.sp
+            )
+        }
+
+        Spacer(Modifier.height(20.dp))
+        Text(
+            "FROZEN PUBG • GLOBAL ONLY",
+            color = Muted,
+            fontSize = 10.sp,
+            letterSpacing = 2.sp
+        )
+        Spacer(Modifier.height(12.dp))
     }
+
 }
+
+@Composable private fun SettingsCard( title: String, content:
+@Composable ColumnScope.() -> Unit ) { Card( modifier =
+Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor
+= Panel), shape = RoundedCornerShape(18.dp) ) { Column( modifier =
+Modifier.padding(16.dp), content = content ) { Text( title, color = Ice,
+fontWeight = FontWeight.Bold, fontSize = 16.sp )
+Spacer(Modifier.height(12.dp)) content() } } }
+
+@Composable private fun ChoiceRow( options: List, selected: String,
+onSelect: (String) -> Unit ) { Column(verticalArrangement =
+Arrangement.spacedBy(8.dp)) { options.chunked(2).forEach { rowOptions ->
+Row( modifier = Modifier.fillMaxWidth(), horizontalArrangement =
+Arrangement.spacedBy(8.dp) ) { rowOptions.forEach { option -> val
+isSelected = option == selected if (isSelected) { Button( onClick = {
+onSelect(option) }, modifier = Modifier.weight(1f), colors =
+ButtonDefaults.buttonColors( containerColor = Ice, contentColor = Night
+), contentPadding = PaddingValues(8.dp) ) { Text(option, fontWeight =
+FontWeight.Bold) } } else { OutlinedButton( onClick = { onSelect(option)
+}, modifier = Modifier.weight(1f), contentPadding = PaddingValues(8.dp)
+) { Text(option, color = Color.White) } } } if (rowOptions.size == 1) {
+Spacer(Modifier.weight(1f)) } } } } }
