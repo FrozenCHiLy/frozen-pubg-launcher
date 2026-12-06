@@ -1,3 +1,4 @@
+
 package com.frozenpubg.companion
 
 import android.content.ComponentName
@@ -104,7 +105,7 @@ private fun FrozenApp() {
             .daemon(false)
             .processNameSuffix("frozen")
             .tag("frozen_user_service")
-            .version(2)
+            .version(3)
     }
 
     val serviceConnection = remember {
@@ -186,15 +187,23 @@ private fun FrozenApp() {
         }
     }
 
-    // Тайм-аут, чтобы загрузка не продолжалась бесконечно.
     LaunchedEffect(binding, bindAttempt) {
         if (binding) {
             delay(SERVICE_TIMEOUT)
 
             if (binding && serviceState.value == null) {
+                try {
+                    Shizuku.unbindUserService(
+                        serviceArgs,
+                        serviceConnection,
+                        true
+                    )
+                } catch (_: Exception) {
+                }
+
                 binding = false
                 shizukuStatus =
-                    "Тайм-аут: UserService не ответил за 15 секунд. Нажми подключение ещё раз."
+                    "Тайм-аут: UserService не ответил за 15 секунд. Попробуй подключиться снова."
             }
         }
     }
