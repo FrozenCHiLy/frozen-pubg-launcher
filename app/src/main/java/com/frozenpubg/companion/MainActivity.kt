@@ -101,6 +101,7 @@ private fun FrozenApp() {
             ComponentName(context, FrozenUserService::class.java)
         )
             .daemon(false)
+            .processNameSuffix("frozen")
             .tag("frozen_user_service")
             .version(1)
     }
