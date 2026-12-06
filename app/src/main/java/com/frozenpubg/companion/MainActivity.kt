@@ -1,4 +1,3 @@
-
 package com.frozenpubg.companion
 
 import android.content.ComponentName
@@ -39,6 +38,7 @@ private val Muted = Color(0xFF9FB2C5)
 
 private const val PUBG_PACKAGE = "com.tencent.ig"
 private const val SHIZUKU_REQUEST = 1001
+private const val SERVICE_TIMEOUT = 15_000L
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -87,6 +87,7 @@ private fun FrozenApp() {
 
     var busy by remember { mutableStateOf(false) }
     var binding by remember { mutableStateOf(false) }
+    var bindAttempt by remember { mutableIntStateOf(0) }
 
     val serviceState = remember {
         mutableStateOf<IFrozenService?>(null)
@@ -103,7 +104,7 @@ private fun FrozenApp() {
             .daemon(false)
             .processNameSuffix("frozen")
             .tag("frozen_user_service")
-            .version(1)
+            .version(2)
     }
 
     val serviceConnection = remember {
@@ -112,28 +113,49 @@ private fun FrozenApp() {
                 name: ComponentName?,
                 binder: IBinder?
             ) {
-                serviceState.value =
-                    IFrozenService.Stub.asInterface(binder)
+                val remote = binder?.let {
+                    IFrozenService.Stub.asInterface(it)
+                }
 
+                serviceState.value = remote
                 binding = false
 
-                shizukuStatus = if (serviceState.value != null) {
+                shizukuStatus = if (remote != null) {
                     "✓ Shizuku и UserService подключены"
                 } else {
-                    "Ошибка подключения службы"
+                    "Ошибка: служба вернула пустое подключение"
                 }
             }
 
-            override fun onServiceDisconnected(name: ComponentName?) {
+            override fun onServiceDisconnected(
+                name: ComponentName?
+            ) {
                 serviceState.value = null
                 binding = false
                 shizukuStatus = "Соединение с UserService потеряно"
+            }
+
+            override fun onBindingDied(name: ComponentName?) {
+                serviceState.value = null
+                binding = false
+                shizukuStatus = "Ошибка: привязка службы завершилась"
+            }
+
+            override fun onNullBinding(name: ComponentName?) {
+                serviceState.value = null
+                binding = false
+                shizukuStatus = "Ошибка: UserService вернул пустой Binder"
             }
         }
     }
 
     fun connectUserService() {
-        if (serviceState.value != null || binding) return
+        if (serviceState.value != null) {
+            shizukuStatus = "✓ Служба уже подключена"
+            return
+        }
+
+        if (binding) return
 
         try {
             if (!Shizuku.pingBinder()) {
@@ -150,6 +172,7 @@ private fun FrozenApp() {
             }
 
             binding = true
+            bindAttempt++
             shizukuStatus = "Подключаем UserService..."
 
             Shizuku.bindUserService(
@@ -158,20 +181,32 @@ private fun FrozenApp() {
             )
         } catch (e: Exception) {
             binding = false
-            shizukuStatus = "Ошибка: ${e.message}"
+            shizukuStatus =
+                "Ошибка запуска: ${e.message ?: "неизвестная ошибка"}"
+        }
+    }
+
+    // Тайм-аут, чтобы загрузка не продолжалась бесконечно.
+    LaunchedEffect(binding, bindAttempt) {
+        if (binding) {
+            delay(SERVICE_TIMEOUT)
+
+            if (binding && serviceState.value == null) {
+                binding = false
+                shizukuStatus =
+                    "Тайм-аут: UserService не ответил за 15 секунд. Нажми подключение ещё раз."
+            }
         }
     }
 
     DisposableEffect(Unit) {
         onDispose {
             try {
-                if (binding || serviceState.value != null) {
-                    Shizuku.unbindUserService(
-                        serviceArgs,
-                        serviceConnection,
-                        true
-                    )
-                }
+                Shizuku.unbindUserService(
+                    serviceArgs,
+                    serviceConnection,
+                    true
+                )
             } catch (_: Exception) {
             }
         }
@@ -225,7 +260,11 @@ private fun FrozenApp() {
         Spacer(Modifier.height(24.dp))
 
         SettingsCard(title = "PUBG MOBILE GLOBAL") {
-            Text("🌍 GLOBAL", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "🌍 GLOBAL",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold
+            )
 
             Text(
                 "Запуск официальной версии игры",
@@ -283,7 +322,8 @@ private fun FrozenApp() {
                             Shizuku.requestPermission(SHIZUKU_REQUEST)
                         }
                     } catch (e: Exception) {
-                        shizukuStatus = "Ошибка: ${e.message}"
+                        shizukuStatus =
+                            "Ошибка: ${e.message ?: "неизвестная ошибка"}"
                     }
                 },
                 enabled = !binding,
@@ -295,13 +335,14 @@ private fun FrozenApp() {
             ) {
                 Text(
                     if (binding) "ПОДКЛЮЧЕНИЕ..."
+                    else if (serviceState.value != null) "ПОДКЛЮЧЕНО"
                     else "ПОДКЛЮЧИТЬ SHIZUKU",
                     fontWeight = FontWeight.Bold
                 )
             }
 
             Text(
-                "После выдачи разрешения нажми кнопку подключения ещё раз, если служба не подключилась автоматически.",
+                "Если подключение не удалось, приложение покажет ошибку через 15 секунд.",
                 color = Muted,
                 fontSize = 11.sp
             )
@@ -350,7 +391,7 @@ private fun FrozenApp() {
             )
 
             Text(
-                "Доступные частоты экрана: ${refreshRates.joinToString { "${it} Гц" }}. Выбор профиля не разблокирует FPS в PUBG.",
+                "Доступные частоты экрана: ${refreshRates.joinToString { "$it Гц" }}. Выбор профиля не разблокирует FPS в PUBG.",
                 color = Muted,
                 fontSize = 11.sp
             )
@@ -488,7 +529,6 @@ private suspend fun applySystemStretch(
 ): String = withContext(Dispatchers.IO) {
     try {
         val remote = service ?: throw Exception("Сначала подключи Shizuku")
-
         val output = remote.getDisplaySize()
 
         val physical = Regex(
