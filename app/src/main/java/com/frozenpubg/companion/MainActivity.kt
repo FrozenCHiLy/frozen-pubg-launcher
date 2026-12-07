@@ -1,4 +1,3 @@
-
 package com.frozenpubg.companion
 
 import android.content.ComponentName
@@ -137,7 +136,7 @@ private fun FrozenApp() {
             .daemon(false)
             .processNameSuffix("frozen")
             .tag("frozen_user_service")
-            .version(3)
+            .version(4)
     }
 
     val serviceConnection = remember {
