@@ -11,6 +11,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -66,6 +67,37 @@ class MainActivity : ComponentActivity() {
 private fun FrozenApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+
+    val themePreferences = remember {
+        context.getSharedPreferences("frozen_theme", Context.MODE_PRIVATE)
+    }
+    var themeKey by rememberSaveable {
+        mutableStateOf(themePreferences.getString("accent_theme", "ice") ?: "ice")
+    }
+    var glowLevel by rememberSaveable {
+        mutableStateOf(themePreferences.getString("glow_level", "Среднее") ?: "Среднее")
+    }
+
+    val accent = when (themeKey) {
+        "red" -> Color(0xFFFF465A)
+        "purple" -> Color(0xFFB36BFF)
+        "green" -> Color(0xFF42E6A4)
+        "gold" -> Color(0xFFFFC857)
+        "white" -> Color(0xFFEAF4FF)
+        else -> Color(0xFF69D8FF)
+    }
+    val glowAlpha = when (glowLevel) {
+        "Слабое" -> 0.06f
+        "Яркое" -> 0.22f
+        else -> 0.13f
+    }
+
+    LaunchedEffect(themeKey, glowLevel) {
+        themePreferences.edit()
+            .putString("accent_theme", themeKey)
+            .putString("glow_level", glowLevel)
+            .apply()
+    }
 
     var graphics by rememberSaveable { mutableStateOf("Smooth") }
     var fps by rememberSaveable { mutableStateOf("60 FPS") }
@@ -254,7 +286,7 @@ private fun FrozenApp() {
 
         Text(
             "❄ FROZEN PUBG",
-            color = Ice,
+            color = accent,
             fontSize = 30.sp,
             fontWeight = FontWeight.Black
         )
@@ -268,7 +300,65 @@ private fun FrozenApp() {
 
         Spacer(Modifier.height(24.dp))
 
-        SettingsCard(title = "PUBG MOBILE GLOBAL") {
+        SettingsCard(title = "ПАЛИТРА", accent = accent) {
+            Text("Выбери цвет интерфейса:", color = Muted, fontSize = 13.sp)
+            Spacer(Modifier.height(8.dp))
+
+            ChoiceRow(
+                options = listOf("Ледяной", "Красный", "Фиолетовый", "Зелёный", "Золотой", "Белый"),
+                selected = when (themeKey) {
+                    "red" -> "Красный"
+                    "purple" -> "Фиолетовый"
+                    "green" -> "Зелёный"
+                    "gold" -> "Золотой"
+                    "white" -> "Белый"
+                    else -> "Ледяной"
+                },
+                onSelect = {
+                    themeKey = when (it) {
+                        "Красный" -> "red"
+                        "Фиолетовый" -> "purple"
+                        "Зелёный" -> "green"
+                        "Золотой" -> "gold"
+                        "Белый" -> "white"
+                        else -> "ice"
+                    }
+                },
+                accent = accent
+            )
+
+            Spacer(Modifier.height(12.dp))
+            Text("Яркость свечения:", color = Muted, fontSize = 13.sp)
+            Spacer(Modifier.height(8.dp))
+
+            ChoiceRow(
+                options = listOf("Слабое", "Среднее", "Яркое"),
+                selected = glowLevel,
+                onSelect = { glowLevel = it },
+                accent = accent
+            )
+
+            Spacer(Modifier.height(12.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(accent.copy(alpha = glowAlpha), RoundedCornerShape(14.dp))
+                    .padding(14.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    "FROZEN PUBG • ПРЕДПРОСМОТР",
+                    color = accent,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 1.sp
+                )
+            }
+            Text("Выбранная тема сохраняется автоматически.", color = Muted, fontSize = 11.sp)
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        SettingsCard(title = "PUBG MOBILE GLOBAL", accent = accent) {
             Text(
                 "🌍 GLOBAL",
                 fontSize = 20.sp,
@@ -294,7 +384,7 @@ private fun FrozenApp() {
                 enabled = !counting,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Ice,
+                    containerColor = accent,
                     contentColor = Night
                 )
             ) {
@@ -311,7 +401,7 @@ private fun FrozenApp() {
 
         Spacer(Modifier.height(14.dp))
 
-        SettingsCard(title = "SHIZUKU") {
+        SettingsCard(title = "SHIZUKU", accent = accent) {
             Text(shizukuStatus, color = Muted, fontSize = 13.sp)
 
             Spacer(Modifier.height(12.dp))
@@ -338,7 +428,7 @@ private fun FrozenApp() {
                 enabled = !binding,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Ice,
+                    containerColor = accent,
                     contentColor = Night
                 )
             ) {
@@ -359,7 +449,7 @@ private fun FrozenApp() {
 
         Spacer(Modifier.height(14.dp))
 
-        SettingsCard(title = "ГРАФИКА") {
+        SettingsCard(title = "ГРАФИКА", accent = accent) {
             Text("Выбери профиль:", color = Muted)
 
             Spacer(Modifier.height(10.dp))
@@ -367,7 +457,8 @@ private fun FrozenApp() {
             ChoiceRow(
                 options = listOf("Smooth", "Balanced", "HD", "Ultra"),
                 selected = graphics,
-                onSelect = { graphics = it }
+                onSelect = { graphics = it },
+                accent = accent
             )
 
             Text(
@@ -379,7 +470,7 @@ private fun FrozenApp() {
 
         Spacer(Modifier.height(14.dp))
 
-        SettingsCard(title = "ЧАСТОТА КАДРОВ") {
+        SettingsCard(title = "ЧАСТОТА КАДРОВ", accent = accent) {
             ChoiceRow(
                 options = listOf(
                     "20 FPS", "25 FPS",
@@ -388,14 +479,15 @@ private fun FrozenApp() {
                     "120 FPS", "144 FPS"
                 ),
                 selected = fps,
-                onSelect = { fps = it }
+                onSelect = { fps = it },
+                accent = accent
             )
 
             Spacer(Modifier.height(8.dp))
 
             Text(
                 "Выбранный профиль: $fps",
-                color = Ice,
+                color = accent,
                 fontWeight = FontWeight.Bold
             )
 
@@ -408,10 +500,10 @@ private fun FrozenApp() {
 
         Spacer(Modifier.height(14.dp))
 
-        SettingsCard(title = "СИСТЕМНОЕ РАСТЯЖЕНИЕ") {
+        SettingsCard(title = "СИСТЕМНОЕ РАСТЯЖЕНИЕ", accent = accent) {
             Text(
                 "Ширина: ${(stretch * 100).toInt()}%",
-                color = Ice,
+                color = accent,
                 fontWeight = FontWeight.Bold
             )
 
@@ -419,7 +511,12 @@ private fun FrozenApp() {
                 value = stretch,
                 onValueChange = { stretch = it },
                 valueRange = 0.75f..1.0f,
-                enabled = !busy
+                enabled = !busy,
+                colors = SliderDefaults.colors(
+                    thumbColor = accent,
+                    activeTrackColor = accent,
+                    inactiveTrackColor = accent.copy(alpha = 0.25f)
+                )
             )
 
             Box(
@@ -440,7 +537,7 @@ private fun FrozenApp() {
                 ) {
                     Text(
                         "FROZEN\nPREVIEW",
-                        color = Ice,
+                        color = accent,
                         textAlign = TextAlign.Center,
                         fontWeight = FontWeight.Bold
                     )
@@ -468,7 +565,7 @@ private fun FrozenApp() {
                 enabled = !busy && serviceState.value != null,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Ice,
+                    containerColor = accent,
                     contentColor = Night
                 )
             ) {
@@ -624,6 +721,7 @@ private suspend fun restoreSystemResolution(
 @Composable
 private fun SettingsCard(
     title: String,
+    accent: Color = Ice,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Card(
@@ -638,7 +736,7 @@ private fun SettingsCard(
         ) {
             Text(
                 title,
-                color = Ice,
+                color = accent,
                 fontWeight = FontWeight.Bold,
                 fontSize = 16.sp
             )
@@ -653,7 +751,8 @@ private fun SettingsCard(
 private fun ChoiceRow(
     options: List<String>,
     selected: String,
-    onSelect: (String) -> Unit
+    onSelect: (String) -> Unit,
+    accent: Color = Ice
 ) {
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -669,7 +768,7 @@ private fun ChoiceRow(
                             onClick = { onSelect(option) },
                             modifier = Modifier.weight(1f),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = Ice,
+                                containerColor = accent,
                                 contentColor = Night
                             ),
                             contentPadding = PaddingValues(8.dp)
@@ -683,6 +782,10 @@ private fun ChoiceRow(
                         OutlinedButton(
                             onClick = { onSelect(option) },
                             modifier = Modifier.weight(1f),
+                            border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = accent
+                            ),
                             contentPadding = PaddingValues(8.dp)
                         ) {
                             Text(option, color = Color.White)
