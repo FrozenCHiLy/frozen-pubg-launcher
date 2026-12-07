@@ -39,7 +39,7 @@ private val Muted = Color(0xFF9FB2C5)
 
 private const val PUBG_PACKAGE = "com.tencent.ig"
 private const val SHIZUKU_REQUEST = 1001
-private const val SERVICE_TIMEOUT = 15_000L
+private const val SERVICE_TIMEOUT = 30_000L
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -136,7 +136,8 @@ private fun FrozenApp() {
             .daemon(false)
             .processNameSuffix("frozen")
             .tag("frozen_user_service")
-            .version(4)
+            .version(5)
+            .debuggable(true)
     }
 
     val serviceConnection = remember {
@@ -152,16 +153,17 @@ private fun FrozenApp() {
                 serviceState.value = remote
                 binding = false
 
-                shizukuStatus = if (remote != null) {
-                    "✓ Shizuku и UserService подключены"
-                } else {
-                    "Ошибка: служба вернула пустое подключение"
+                shizukuStatus = when {
+                    binder == null ->
+                        "Ошибка: Shizuku вернул пустой Binder"
+                    remote == null ->
+                        "Ошибка: не удалось создать IFrozenService"
+                    else ->
+                        "✓ Shizuku и UserService подключены"
                 }
             }
 
-            override fun onServiceDisconnected(
-                name: ComponentName?
-            ) {
+            override fun onServiceDisconnected(name: ComponentName?) {
                 serviceState.value = null
                 binding = false
                 shizukuStatus = "Соединение с UserService потеряно"
@@ -170,13 +172,44 @@ private fun FrozenApp() {
             override fun onBindingDied(name: ComponentName?) {
                 serviceState.value = null
                 binding = false
-                shizukuStatus = "Ошибка: привязка службы завершилась"
+                shizukuStatus =
+                    "Ошибка: Android сообщил о смерти привязки UserService"
             }
 
             override fun onNullBinding(name: ComponentName?) {
                 serviceState.value = null
                 binding = false
-                shizukuStatus = "Ошибка: UserService вернул пустой Binder"
+                shizukuStatus =
+                    "Ошибка: Android получил пустое подключение UserService"
+            }
+        }
+    }
+
+    val binderReceivedListener = remember {
+        Shizuku.OnBinderReceivedListener {
+            shizukuStatus = "Shizuku запущен. Проверяю разрешение..."
+        }
+    }
+
+    val binderDeadListener = remember {
+        Shizuku.OnBinderDeadListener {
+            serviceState.value = null
+            binding = false
+            shizukuStatus = "Соединение с Shizuku потеряно. Запусти его снова."
+        }
+    }
+
+    DisposableEffect(Unit) {
+        Shizuku.addBinderReceivedListenerSticky(binderReceivedListener)
+        Shizuku.addBinderDeadListener(binderDeadListener)
+
+        onDispose {
+            Shizuku.removeBinderReceivedListener(binderReceivedListener)
+            Shizuku.removeBinderDeadListener(binderDeadListener)
+
+            try {
+                Shizuku.unbindUserService(serviceArgs, serviceConnection, true)
+            } catch (_: Exception) {
             }
         }
     }
@@ -191,30 +224,26 @@ private fun FrozenApp() {
 
         try {
             if (!Shizuku.pingBinder()) {
-                shizukuStatus = "Shizuku не запущен"
+                shizukuStatus = "Shizuku не запущен: pingBinder() вернул false"
                 return
             }
 
-            if (
-                Shizuku.checkSelfPermission() !=
-                PackageManager.PERMISSION_GRANTED
-            ) {
-                shizukuStatus = "Сначала разреши доступ Shizuku"
+            if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+                shizukuStatus = "Нет разрешения Shizuku. Выдай разрешение приложению."
                 return
             }
 
             binding = true
             bindAttempt++
-            shizukuStatus = "Подключаем UserService..."
+            shizukuStatus = "Запрос отправлен Shizuku. Ожидаю UserService..."
 
-            Shizuku.bindUserService(
-                serviceArgs,
-                serviceConnection
-            )
+            Shizuku.bindUserService(serviceArgs, serviceConnection)
+        } catch (e: SecurityException) {
+            binding = false
+            shizukuStatus = "Нет доступа Shizuku: ${e.message ?: "SecurityException"}"
         } catch (e: Exception) {
             binding = false
-            shizukuStatus =
-                "Ошибка запуска: ${e.message ?: "неизвестная ошибка"}"
+            shizukuStatus = "Ошибка bindUserService: ${e.javaClass.simpleName}: ${e.message ?: "без описания"}"
         }
     }
 
@@ -223,31 +252,9 @@ private fun FrozenApp() {
             delay(SERVICE_TIMEOUT)
 
             if (binding && serviceState.value == null) {
-                try {
-                    Shizuku.unbindUserService(
-                        serviceArgs,
-                        serviceConnection,
-                        true
-                    )
-                } catch (_: Exception) {
-                }
-
                 binding = false
                 shizukuStatus =
-                    "Тайм-аут: UserService не ответил за 15 секунд. Попробуй подключиться снова."
-            }
-        }
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            try {
-                Shizuku.unbindUserService(
-                    serviceArgs,
-                    serviceConnection,
-                    true
-                )
-            } catch (_: Exception) {
+                    "Тайм-аут 30 секунд: Shizuku не вызвал onServiceConnected. Проверь запуск UserService и сборку AIDL."
             }
         }
     }
@@ -358,18 +365,8 @@ private fun FrozenApp() {
         Spacer(Modifier.height(14.dp))
 
         SettingsCard(title = "PUBG MOBILE GLOBAL", accent = accent) {
-            Text(
-                "🌍 GLOBAL",
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold
-            )
-
-            Text(
-                "Запуск официальной версии игры",
-                color = Muted,
-                fontSize = 12.sp
-            )
-
+            Text("🌍 GLOBAL", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("Запуск официальной версии игры", color = Muted, fontSize = 12.sp)
             Spacer(Modifier.height(16.dp))
 
             Button(
@@ -382,14 +379,10 @@ private fun FrozenApp() {
                 },
                 enabled = !counting,
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = accent,
-                    contentColor = Night
-                )
+                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Night)
             ) {
                 Text(
-                    if (counting) "ЗАПУСК ЧЕРЕЗ $countdown"
-                    else "▶ PLAY",
+                    if (counting) "ЗАПУСК ЧЕРЕЗ $countdown" else "▶ PLAY",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Black
                 )
@@ -402,34 +395,27 @@ private fun FrozenApp() {
 
         SettingsCard(title = "SHIZUKU", accent = accent) {
             Text(shizukuStatus, color = Muted, fontSize = 13.sp)
-
             Spacer(Modifier.height(12.dp))
 
             Button(
                 onClick = {
                     try {
                         if (!Shizuku.pingBinder()) {
-                            shizukuStatus = "Shizuku не запущен"
-                        } else if (
-                            Shizuku.checkSelfPermission() ==
-                            PackageManager.PERMISSION_GRANTED
-                        ) {
+                            shizukuStatus = "Shizuku не запущен: pingBinder() вернул false"
+                        } else if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
                             connectUserService()
                         } else {
-                            shizukuStatus = "Ожидаем разрешение..."
+                            shizukuStatus = "Запрашиваю разрешение Shizuku..."
                             Shizuku.requestPermission(SHIZUKU_REQUEST)
                         }
                     } catch (e: Exception) {
                         shizukuStatus =
-                            "Ошибка: ${e.message ?: "неизвестная ошибка"}"
+                            "Ошибка проверки Shizuku: ${e.javaClass.simpleName}: ${e.message ?: "без описания"}"
                     }
                 },
                 enabled = !binding,
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = accent,
-                    contentColor = Night
-                )
+                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Night)
             ) {
                 Text(
                     if (binding) "ПОДКЛЮЧЕНИЕ..."
@@ -440,7 +426,7 @@ private fun FrozenApp() {
             }
 
             Text(
-                "Если подключение не удалось, приложение покажет ошибку через 15 секунд.",
+                "Диагностика: ожидание ответа увеличено до 30 секунд. Текст ошибки покажет этап сбоя.",
                 color = Muted,
                 fontSize = 11.sp
             )
@@ -450,7 +436,6 @@ private fun FrozenApp() {
 
         SettingsCard(title = "ГРАФИКА", accent = accent) {
             Text("Выбери профиль:", color = Muted)
-
             Spacer(Modifier.height(10.dp))
 
             ChoiceRow(
@@ -471,25 +456,14 @@ private fun FrozenApp() {
 
         SettingsCard(title = "ЧАСТОТА КАДРОВ", accent = accent) {
             ChoiceRow(
-                options = listOf(
-                    "20 FPS", "25 FPS",
-                    "30 FPS", "40 FPS",
-                    "60 FPS", "90 FPS",
-                    "120 FPS", "144 FPS"
-                ),
+                options = listOf("20 FPS", "25 FPS", "30 FPS", "40 FPS", "60 FPS", "90 FPS", "120 FPS", "144 FPS"),
                 selected = fps,
                 onSelect = { fps = it },
                 accent = accent
             )
 
             Spacer(Modifier.height(8.dp))
-
-            Text(
-                "Выбранный профиль: $fps",
-                color = accent,
-                fontWeight = FontWeight.Bold
-            )
-
+            Text("Выбранный профиль: $fps", color = accent, fontWeight = FontWeight.Bold)
             Text(
                 "Доступные частоты экрана: ${refreshRates.joinToString { "$it Гц" }}. Выбор профиля не разблокирует FPS в PUBG.",
                 color = Muted,
@@ -500,11 +474,7 @@ private fun FrozenApp() {
         Spacer(Modifier.height(14.dp))
 
         SettingsCard(title = "СИСТЕМНОЕ РАСТЯЖЕНИЕ", accent = accent) {
-            Text(
-                "Ширина: ${(stretch * 100).toInt()}%",
-                color = accent,
-                fontWeight = FontWeight.Bold
-            )
+            Text("Ширина: ${(stretch * 100).toInt()}%", color = accent, fontWeight = FontWeight.Bold)
 
             Slider(
                 value = stretch,
@@ -519,19 +489,14 @@ private fun FrozenApp() {
             )
 
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Box(
                     modifier = Modifier
                         .width(150.dp)
                         .aspectRatio(stretch)
-                        .background(
-                            Color(0xFF20384D),
-                            RoundedCornerShape(18.dp)
-                        ),
+                        .background(Color(0xFF20384D), RoundedCornerShape(18.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -544,7 +509,6 @@ private fun FrozenApp() {
             }
 
             Text(displayStatus, color = Muted, fontSize = 12.sp)
-
             Spacer(Modifier.height(10.dp))
 
             Button(
@@ -552,26 +516,16 @@ private fun FrozenApp() {
                     if (!busy) {
                         busy = true
                         scope.launch {
-                            displayStatus = applySystemStretch(
-                                context,
-                                serviceState.value,
-                                stretch
-                            )
+                            displayStatus = applySystemStretch(context, serviceState.value, stretch)
                             busy = false
                         }
                     }
                 },
                 enabled = !busy && serviceState.value != null,
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = accent,
-                    contentColor = Night
-                )
+                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Night)
             ) {
-                Text(
-                    if (busy) "ПРИМЕНЕНИЕ..."
-                    else "ПРИМЕНИТЬ РАЗРЕШЕНИЕ"
-                )
+                Text(if (busy) "ПРИМЕНЕНИЕ..." else "ПРИМЕНИТЬ РАЗРЕШЕНИЕ")
             }
 
             OutlinedButton(
@@ -579,10 +533,7 @@ private fun FrozenApp() {
                     if (!busy) {
                         busy = true
                         scope.launch {
-                            displayStatus = restoreSystemResolution(
-                                context,
-                                serviceState.value
-                            )
+                            displayStatus = restoreSystemResolution(context, serviceState.value)
                             busy = false
                         }
                     }
@@ -601,28 +552,19 @@ private fun FrozenApp() {
         }
 
         Spacer(Modifier.height(20.dp))
-
-        Text(
-            "FROZEN PUBG • GLOBAL ONLY",
-            color = Muted,
-            fontSize = 10.sp,
-            letterSpacing = 2.sp
-        )
-
+        Text("FROZEN PUBG • GLOBAL ONLY", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp)
         Spacer(Modifier.height(12.dp))
     }
 }
 
 private fun getRefreshRates(context: Context): List<Int> {
     return try {
-        val manager =
-            context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-
+        val manager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         manager.defaultDisplay.supportedModes
             .map { it.refreshRate.toInt() }
             .distinct()
             .sorted()
-    } catch (e: Exception) {
+    } catch (_: Exception) {
         emptyList()
     }
 }
@@ -636,23 +578,17 @@ private suspend fun applySystemStretch(
         val remote = service ?: throw Exception("Сначала подключи Shizuku")
         val output = remote.getDisplaySize()
 
-        val physical = Regex(
-            "Physical size:\\s*(\\d+)x(\\d+)"
-        ).find(output)
+        val physical = Regex("Physical size:\\s*(\\d+)x(\\d+)").find(output)
             ?: throw Exception("Не удалось определить разрешение")
 
         val physicalWidth = physical.groupValues[1].toInt()
         val physicalHeight = physical.groupValues[2].toInt()
 
-        val preferences = context.getSharedPreferences(
-            "frozen_display",
-            Context.MODE_PRIVATE
-        )
+        val preferences = context.getSharedPreferences("frozen_display", Context.MODE_PRIVATE)
 
         if (!preferences.getBoolean("backup_saved", false)) {
-            val override = Regex(
-                "Override size:\\s*(\\d+x\\d+)"
-            ).find(output)?.groupValues?.get(1) ?: ""
+            val override = Regex("Override size:\\s*(\\d+x\\d+)").find(output)
+                ?.groupValues?.get(1) ?: ""
 
             preferences.edit()
                 .putBoolean("backup_saved", true)
@@ -660,12 +596,8 @@ private suspend fun applySystemStretch(
                 .apply()
         }
 
-        val newWidth = (physicalWidth * scale)
-            .toInt()
-            .coerceAtLeast(320)
-
+        val newWidth = (physicalWidth * scale).toInt().coerceAtLeast(320)
         remote.setDisplaySize(newWidth, physicalHeight)
-
         "✓ Применено: ${newWidth}x${physicalHeight}"
     } catch (e: Exception) {
         "Ошибка: ${e.message ?: "неизвестная ошибка"}"
@@ -678,21 +610,14 @@ private suspend fun restoreSystemResolution(
 ): String = withContext(Dispatchers.IO) {
     try {
         val remote = service ?: throw Exception("Сначала подключи Shizuku")
-
-        val preferences = context.getSharedPreferences(
-            "frozen_display",
-            Context.MODE_PRIVATE
-        )
+        val preferences = context.getSharedPreferences("frozen_display", Context.MODE_PRIVATE)
 
         if (!preferences.getBoolean("backup_saved", false)) {
             remote.resetDisplaySize()
             return@withContext "✓ Восстановлено заводское разрешение"
         }
 
-        val original = preferences.getString(
-            "original_override",
-            ""
-        ).orEmpty()
+        val original = preferences.getString("original_override", "").orEmpty()
 
         if (original.isBlank()) {
             remote.resetDisplaySize()
@@ -725,21 +650,11 @@ private fun SettingsCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = Panel
-        ),
+        colors = CardDefaults.cardColors(containerColor = Panel),
         shape = RoundedCornerShape(18.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp)
-        ) {
-            Text(
-                title,
-                color = accent,
-                fontWeight = FontWeight.Bold,
-                fontSize = 16.sp
-            )
-
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(title, color = accent, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Spacer(Modifier.height(12.dp))
             content()
         }
@@ -753,9 +668,7 @@ private fun ChoiceRow(
     onSelect: (String) -> Unit,
     accent: Color = Ice
 ) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         options.chunked(2).forEach { rowOptions ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -772,19 +685,14 @@ private fun ChoiceRow(
                             ),
                             contentPadding = PaddingValues(8.dp)
                         ) {
-                            Text(
-                                option,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Text(option, fontWeight = FontWeight.Bold)
                         }
                     } else {
                         OutlinedButton(
                             onClick = { onSelect(option) },
                             modifier = Modifier.weight(1f),
                             border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = accent
-                            ),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = accent),
                             contentPadding = PaddingValues(8.dp)
                         ) {
                             Text(option, color = Color.White)
