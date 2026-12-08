@@ -9,8 +9,8 @@ import android.os.IBinder
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -222,28 +222,46 @@ private fun FrozenApp() {
 
         if (binding) return
 
-        try {
-            if (!Shizuku.pingBinder()) {
-                shizukuStatus = "Shizuku не запущен: pingBinder() вернул false"
-                return
+        binding = true
+        bindAttempt++
+        shizukuStatus = "Подготавливаю соединение с Shizuku..."
+
+        scope.launch {
+            // Небольшая пауза перед запросом UserService.
+            delay(600)
+
+            if (!binding || serviceState.value != null) {
+                return@launch
             }
 
-            if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
-                shizukuStatus = "Нет разрешения Shizuku. Выдай разрешение приложению."
-                return
+            try {
+                if (!Shizuku.pingBinder()) {
+                    binding = false
+                    shizukuStatus =
+                        "Shizuku потерял соединение. Запусти его снова."
+                    return@launch
+                }
+
+                if (Shizuku.checkSelfPermission() !=
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    binding = false
+                    shizukuStatus =
+                        "Разрешение Shizuku отсутствует. Выдай его приложению."
+                    return@launch
+                }
+
+                shizukuStatus = "Запускаю UserService..."
+                Shizuku.bindUserService(serviceArgs, serviceConnection)
+            } catch (e: SecurityException) {
+                binding = false
+                shizukuStatus =
+                    "Нет доступа Shizuku: ${e.message ?: "SecurityException"}"
+            } catch (e: Exception) {
+                binding = false
+                shizukuStatus =
+                    "Ошибка bindUserService: ${e.javaClass.simpleName}: ${e.message ?: "без описания"}"
             }
-
-            binding = true
-            bindAttempt++
-            shizukuStatus = "Запрос отправлен Shizuku. Ожидаю UserService..."
-
-            Shizuku.bindUserService(serviceArgs, serviceConnection)
-        } catch (e: SecurityException) {
-            binding = false
-            shizukuStatus = "Нет доступа Shizuku: ${e.message ?: "SecurityException"}"
-        } catch (e: Exception) {
-            binding = false
-            shizukuStatus = "Ошибка bindUserService: ${e.javaClass.simpleName}: ${e.message ?: "без описания"}"
         }
     }
 
@@ -254,7 +272,7 @@ private fun FrozenApp() {
             if (binding && serviceState.value == null) {
                 binding = false
                 shizukuStatus =
-                    "Тайм-аут 30 секунд: Shizuku не вызвал onServiceConnected. Проверь запуск UserService и сборку AIDL."
+                    "Тайм-аут 30 секунд: Shizuku не вызвал onServiceConnected. Не удалось получить Binder UserService."
             }
         }
     }
@@ -426,7 +444,7 @@ private fun FrozenApp() {
             }
 
             Text(
-                "Диагностика: ожидание ответа увеличено до 30 секунд. Текст ошибки покажет этап сбоя.",
+                "Подключение выполняется через Shizuku UserService.",
                 color = Muted,
                 fontSize = 11.sp
             )
